@@ -1,0 +1,275 @@
+'use client'
+
+import React, { useState, useEffect } from 'react'
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Card, CardContent } from "@/components/ui/card"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Switch } from "@/components/ui/switch"
+import { WandIcon, PaintbrushIcon, RefreshCwIcon, MoonIcon, SunIcon, InstagramIcon } from 'lucide-react'
+import { motion, AnimatePresence } from 'framer-motion'
+import Masonry from 'react-masonry-css'
+import { useTheme } from 'next-themes'
+
+const HF_TOKEN = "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"
+
+async function query(data: { inputs: string }) {
+  const response = await fetch(
+    "https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell",
+    {
+      headers: {
+        Authorization: `Bearer ${HF_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      method: "POST",
+      body: JSON.stringify(data),
+    }
+  )
+  if (!response.ok) {
+    throw new Error('Erro na consulta ao modelo de geração de imagens')
+  }
+  return await response.blob()
+}
+
+async function queryPromptEnhancement(userPrompt: string) {
+  const response = await fetch(
+    "https://api-inference.huggingface.co/models/meta-llama/Meta-Llama-3-8B-Instruct",
+    {
+      headers: {
+        Authorization: `Bearer ${HF_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      method: "POST",
+      body: JSON.stringify({
+        inputs: `Create a vivid and appealing image description based on this input: "${userPrompt}". Enhance the user's idea while staying true to their intent. Use 20-30 words to describe a visually striking scene. Focus on elements that would make an attractive image. Your entire response must be only the image description, without any additional text or explanations.`,
+        parameters: {
+          max_new_tokens: 80,
+          return_full_text: false,
+          temperature: 0.7,
+          top_p: 0.9,
+        },
+      }),
+    }
+  )
+  if (!response.ok) {
+    throw new Error('Error querying the prompt enhancement model')
+  }
+  const result = await response.json()
+  let enhancedPrompt = result[0]?.generated_text?.trim() || ''
+  
+  const periodIndex = enhancedPrompt.indexOf('.')
+  if (periodIndex !== -1) {
+    enhancedPrompt = enhancedPrompt.substring(0, periodIndex + 1)
+  }
+  
+  return enhancedPrompt.replace(/[$$\[].*?[$$\]]/g, '').trim()
+}
+
+interface HistoryItem {
+  url: string
+  prompt: string
+}
+
+export default function GenArt() {
+  const [prompt, setPrompt] = useState('')
+  const [enhancePrompt, setEnhancePrompt] = useState(true)
+  const [imageHistory, setImageHistory] = useState<HistoryItem[]>([])
+  const [isLoading, setIsLoading] = useState(false)
+  const [currentImage, setCurrentImage] = useState<HistoryItem | null>(null)
+  const { theme, setTheme } = useTheme()
+
+  useEffect(() => {
+    const storedHistory = localStorage.getItem('imageHistory')
+    if (storedHistory) {
+      setImageHistory(JSON.parse(storedHistory))
+    }
+    const storedEnhancePrompt = localStorage.getItem('enhancePrompt')
+    if (storedEnhancePrompt !== null) {
+      setEnhancePrompt(storedEnhancePrompt === 'true')
+    }
+  }, [])
+
+  const updateHistory = (newItem: HistoryItem) => {
+    const updatedHistory = [newItem, ...imageHistory.slice(0, 19)]
+    setImageHistory(updatedHistory)
+    localStorage.setItem('imageHistory', JSON.stringify(updatedHistory))
+  }
+
+  const generateImage = async () => {
+    if (!prompt.trim()) {
+      alert('Por favor, insira um prompt.')
+      return
+    }
+
+    setIsLoading(true)
+    try {
+      let finalPrompt = prompt
+      if (enhancePrompt) {
+        finalPrompt = await queryPromptEnhancement(prompt)
+      }
+      const response = await query({ inputs: finalPrompt })
+      const imageUrl = URL.createObjectURL(response)
+      const newItem = { url: imageUrl, prompt: finalPrompt }
+      updateHistory(newItem)
+      setCurrentImage(newItem)
+    } catch (error) {
+      console.error('Erro:', error)
+      alert('Erro ao gerar a imagem. Por favor, tente novamente.')
+    } finally {
+      setIsLoading(false)
+      setPrompt('')
+    }
+  }
+
+  const clearHistory = () => {
+    if (confirm('Tem certeza de que deseja limpar o histórico?')) {
+      setImageHistory([])
+      localStorage.removeItem('imageHistory')
+    }
+  }
+
+  const toggleTheme = () => {
+    setTheme(theme === 'dark' ? 'light' : 'dark')
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      <div className="flex-grow container mx-auto px-4 py-8">
+        <div className="flex justify-between items-center mb-8">
+          <motion.h1 
+            className="text-4xl font-bold text-gray-800 dark:text-gray-200"
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5 }}
+          >
+            GenArt
+          </motion.h1>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="outline" size="icon" onClick={toggleTheme}>
+                  {theme === 'dark' ? <SunIcon className="h-[1.2rem] w-[1.2rem]" /> : <MoonIcon className="h-[1.2rem] w-[1.2rem]" />}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>{theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo escuro'}</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </div>
+        
+        <div className="max-w-2xl mx-auto mb-8">
+          <div className="flex flex-col sm:flex-row items-center space-y-2 sm:space-y-0 sm:space-x-2 mb-4">
+            <Input
+              type="text"
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder="Imagine sua imagem aqui"
+              className="flex-grow bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700"
+              onKeyPress={(e) => e.key === 'Enter' && generateImage()}
+            />
+            <div className="flex items-center space-x-2">
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <div className="flex items-center">
+                      <Switch
+                        checked={enhancePrompt}
+                        onCheckedChange={() => {
+                          setEnhancePrompt(!enhancePrompt)
+                          localStorage.setItem('enhancePrompt', (!enhancePrompt).toString())
+                        }}
+                      />
+                      <WandIcon className="h-4 w-4 ml-2" />
+                    </div>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p>{enhancePrompt ? 'Desativar' : 'Ativar'} aprimoramento de prompt</p>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+              <Button onClick={generateImage} disabled={isLoading} className="bg-blue-600 hover:bg-blue-700 text-white dark:bg-blue-500 dark:hover:bg-blue-600">
+                {isLoading ? (
+                  <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div>
+                ) : (
+                  <>
+                    <PaintbrushIcon className="h-4 w-4 mr-2" />
+                    Gerar
+                  </>
+                )}
+              </Button>
+            </div>
+          </div>
+
+          <AnimatePresence>
+            {currentImage && (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.9 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.9 }}
+                transition={{ duration: 0.3 }}
+              >
+                <Card className="mb-8 overflow-hidden bg-white dark:bg-gray-800">
+                  <CardContent className="p-0 relative">
+                    <img src={currentImage.url} alt="Imagem gerada" className="w-full h-auto" />
+                    <div className="absolute bottom-0 left-0 right-0 bg-black/50 p-4">
+                      <p className="text-sm text-white">{currentImage.prompt}</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        <div className="mb-4 flex justify-between items-center">
+          <h2 className="text-xl font-semibold text-gray-800 dark:text-gray-200">Histórico de Imagens</h2>
+          <Button variant="outline" size="icon" onClick={clearHistory} className="bg-white dark:bg-gray-800 hover:bg-gray-100 dark:hover:bg-gray-700">
+            <RefreshCwIcon className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <Masonry
+          breakpointCols={{
+            default: 4,
+            1100: 3,
+            700: 2,
+            500: 1
+          }}
+          className="flex w-auto -ml-4"
+          columnClassName="pl-4 bg-clip-padding"
+        >
+          {imageHistory.map((item, index) => (
+            <Dialog key={index}>
+              <DialogTrigger asChild>
+                <Card className="mb-4 cursor-pointer overflow-hidden transition-transform hover:scale-105 bg-white dark:bg-gray-800">
+                  <CardContent className="p-0">
+                    <img src={item.url} alt={`Imagem ${index + 1}`} className="w-full h-auto" />
+                  </CardContent>
+                </Card>
+              </DialogTrigger>
+              <DialogContent className="bg-white dark:bg-gray-800">
+                <DialogHeader>
+                  <DialogTitle className="text-gray-800 dark:text-gray-200">Imagem Gerada</DialogTitle>
+                </DialogHeader>
+                <img src={item.url} alt={`Imagem ${index + 1}`} className="w-full h-auto" />
+                <p className="mt-4 text-gray-600 dark:text-gray-400">{item.prompt}</p>
+              </DialogContent>
+            </Dialog>
+          ))}
+        </Masonry>
+      </div>
+
+      <footer className="mt-auto py-4 text-center text-sm text-gray-600 dark:text-gray-400">
+        <p>© 2024 FlowAI 
+          <a href="https://www.instagram.com/flowcorp.br" target="_blank" rel="noopener noreferrer" className="ml-2 inline-flex items-center hover:text-gray-800 dark:hover:text-gray-200 transition-colors">
+            <InstagramIcon className="h-4 w-4 mr-1" />
+            Siga-nos no Instagram
+          </a>
+        </p>
+      </footer>
+    </div>
+  )
+}
+
