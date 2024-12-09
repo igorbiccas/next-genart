@@ -82,7 +82,12 @@ export default function GenArt() {
   useEffect(() => {
     const storedHistory = localStorage.getItem('imageHistory')
     if (storedHistory) {
-      setImageHistory(JSON.parse(storedHistory))
+      try {
+        setImageHistory(JSON.parse(storedHistory))
+      } catch (error) {
+        console.error('Error parsing stored history:', error)
+        localStorage.removeItem('imageHistory')
+      }
     }
     const storedEnhancePrompt = localStorage.getItem('enhancePrompt')
     if (storedEnhancePrompt !== null) {
