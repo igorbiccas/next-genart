@@ -5,9 +5,9 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog"
 import { Switch } from "@/components/ui/switch"
-import { WandIcon, PaintbrushIcon, RefreshCwIcon, MoonIcon, SunIcon, InstagramIcon } from 'lucide-react'
+import { WandIcon, PaintbrushIcon, RefreshCwIcon, MoonIcon, SunIcon, InstagramIcon, TrashIcon } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import Masonry from 'react-masonry-css'
 import { useTheme } from 'next-themes'
@@ -67,8 +67,19 @@ async function queryPromptEnhancement(userPrompt: string) {
 }
 
 interface HistoryItem {
+  id: string
   url: string
   prompt: string
+  timestamp: number
+}
+
+async function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
 }
 
 export default function GenArt() {
@@ -96,7 +107,13 @@ export default function GenArt() {
   }, [])
 
   const updateHistory = (newItem: HistoryItem) => {
-    const updatedHistory = [newItem, ...imageHistory.slice(0, 19)]
+    const updatedHistory = [newItem, ...imageHistory.slice(0, 14)]
+    setImageHistory(updatedHistory)
+    localStorage.setItem('imageHistory', JSON.stringify(updatedHistory))
+  }
+
+  const deleteHistoryItem = (id: string) => {
+    const updatedHistory = imageHistory.filter(item => item.id !== id)
     setImageHistory(updatedHistory)
     localStorage.setItem('imageHistory', JSON.stringify(updatedHistory))
   }
@@ -114,8 +131,13 @@ export default function GenArt() {
         finalPrompt = await queryPromptEnhancement(prompt)
       }
       const response = await query({ inputs: finalPrompt })
-      const imageUrl = URL.createObjectURL(response)
-      const newItem = { url: imageUrl, prompt: finalPrompt }
+      const base64Image = await blobToBase64(response)
+      const newItem = {
+        id: crypto.randomUUID(),
+        url: base64Image,
+        prompt: finalPrompt,
+        timestamp: Date.now()
+      }
       updateHistory(newItem)
       setCurrentImage(newItem)
     } catch (error) {
@@ -245,20 +267,46 @@ export default function GenArt() {
           className="flex w-auto -ml-4"
           columnClassName="pl-4 bg-clip-padding"
         >
-          {imageHistory.map((item, index) => (
-            <Dialog key={index}>
+          {imageHistory.map((item) => (
+            <Dialog key={item.id}>
               <DialogTrigger asChild>
-                <Card className="mb-4 cursor-pointer overflow-hidden transition-transform hover:scale-105 bg-white dark:bg-gray-800">
+                <Card className="mb-4 cursor-pointer overflow-hidden transition-transform hover:scale-105 bg-white dark:bg-gray-800 group relative">
                   <CardContent className="p-0">
-                    <img src={item.url} alt={`Imagem ${index + 1}`} className="w-full h-auto" />
+                    <img src={item.url} alt={item.prompt} className="w-full h-auto" />
+                    <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-all duration-200">
+                      <Button
+                        variant="destructive"
+                        size="icon"
+                        className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          if (confirm('Tem certeza que deseja excluir esta imagem?')) {
+                            deleteHistoryItem(item.id)
+                          }
+                        }}
+                      >
+                        <TrashIcon className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </CardContent>
                 </Card>
               </DialogTrigger>
-              <DialogContent className="bg-white dark:bg-gray-800">
+              <DialogContent className="max-w-3xl">
                 <DialogHeader>
-                  <DialogTitle className="text-gray-800 dark:text-gray-200">Imagem Gerada</DialogTitle>
+                  <DialogTitle className="text-gray-800 dark:text-gray-200">
+                    Imagem Gerada
+                  </DialogTitle>
+                  <DialogDescription>
+                    {new Date(item.timestamp).toLocaleDateString('pt-BR', {
+                      day: '2-digit',
+                      month: '2-digit',
+                      year: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })}
+                  </DialogDescription>
                 </DialogHeader>
-                <img src={item.url} alt={`Imagem ${index + 1}`} className="w-full h-auto" />
+                <img src={item.url} alt={item.prompt} className="w-full h-auto rounded-lg" />
                 <p className="mt-4 text-gray-600 dark:text-gray-400">{item.prompt}</p>
               </DialogContent>
             </Dialog>
