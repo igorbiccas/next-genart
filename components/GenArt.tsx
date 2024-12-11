@@ -34,7 +34,7 @@ async function query(data: { inputs: string }) {
 
 async function queryPromptEnhancement(userPrompt: string) {
   const response = await fetch(
-    "https://api-inference.huggingface.co/models/meta-llama/Meta-Llama-3-8B-Instruct",
+    "https://api-inference.huggingface.co/models/Qwen/Qwen2.5-72B-Instruct",
     {
       headers: {
         Authorization: `Bearer ${HF_TOKEN}`,
@@ -42,28 +42,42 @@ async function queryPromptEnhancement(userPrompt: string) {
       },
       method: "POST",
       body: JSON.stringify({
-        inputs: `Create a vivid and appealing image description based on this input: "${userPrompt}". Enhance the user's idea while staying true to their intent. Use 20-30 words to describe a visually striking scene. Focus on elements that would make an attractive image. Your entire response must be only the image description, without any additional text or explanations.`,
+        inputs: `<|im_start|>system
+You are a specialized image prompt generator. You only output enhanced image prompts without any additional text or explanations.
+<|im_end|>
+<|im_start|>user
+Transform this basic prompt into a detailed image generation prompt: "${userPrompt}". Focus on visual details, style, lighting, and composition. Keep it under 50 words.
+<|im_end|>
+<|im_start|>assistant`,
         parameters: {
-          max_new_tokens: 80,
-          return_full_text: false,
+          max_new_tokens: 150,
           temperature: 0.7,
           top_p: 0.9,
-        },
+          return_full_text: false
+        }
       }),
     }
   )
+  
   if (!response.ok) {
     throw new Error('Error querying the prompt enhancement model')
   }
+  
   const result = await response.json()
-  let enhancedPrompt = result[0]?.generated_text?.trim() || ''
   
-  const periodIndex = enhancedPrompt.indexOf('.')
-  if (periodIndex !== -1) {
-    enhancedPrompt = enhancedPrompt.substring(0, periodIndex + 1)
-  }
+  // Extrai apenas o texto da resposta, removendo qualquer formatação adicional
+  let enhancedPrompt = Array.isArray(result) ? result[0]?.generated_text : result.generated_text || ''
   
-  return enhancedPrompt.replace(/[$$\[].*?[$$\]]/g, '').trim()
+  // Remove textos comuns de resposta do modelo
+  enhancedPrompt = enhancedPrompt
+    .replace(/<\|im_start\|>.*?<\|im_end\|>/gs, '') // Remove marcadores do modelo
+    .replace(/^(Here's|Here is|I've created|I have created|Enhanced prompt:|Prompt:|Generated prompt:)/i, '')
+    .replace(/^[^a-zA-Z0-9]*/g, '') // Remove caracteres não alfanuméricos no início
+    .replace(/\n.*/gs, '') // Remove tudo após a primeira quebra de linha
+    .trim()
+  
+  // Se o prompt estiver vazio após a limpeza, retorna o prompt original
+  return enhancedPrompt || userPrompt
 }
 
 interface HistoryItem {
