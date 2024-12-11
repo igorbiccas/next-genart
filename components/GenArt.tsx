@@ -68,12 +68,12 @@ Transform this basic prompt into a detailed image generation prompt: "${userProm
   // Extrai apenas o texto da resposta, removendo qualquer formatação adicional
   let enhancedPrompt = Array.isArray(result) ? result[0]?.generated_text : result.generated_text || ''
   
-  // Remove textos comuns de resposta do modelo
+  // Remove marcadores do modelo (usando uma abordagem mais compatível)
   enhancedPrompt = enhancedPrompt
-    .replace(/<\|im_start\|>.*?<\|im_end\|>/gs, '') // Remove marcadores do modelo
+    .replace(/<\|im_start\|>[\s\S]*?<\|im_end\|>/g, '') // Remove marcadores do modelo
     .replace(/^(Here's|Here is|I've created|I have created|Enhanced prompt:|Prompt:|Generated prompt:)/i, '')
     .replace(/^[^a-zA-Z0-9]*/g, '') // Remove caracteres não alfanuméricos no início
-    .replace(/\n.*/gs, '') // Remove tudo após a primeira quebra de linha
+    .replace(/\n[\s\S]*$/, '') // Remove tudo após a primeira quebra de linha
     .trim()
   
   // Se o prompt estiver vazio após a limpeza, retorna o prompt original
