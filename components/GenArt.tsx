@@ -329,12 +329,10 @@ export default function GenArt() {
       </div>
 
       <footer className="mt-auto py-4 text-center text-sm text-gray-600 dark:text-gray-400">
-        <p>© 2024 FlowAI 
-          <a href="https://www.instagram.com/flowcorp.br" target="_blank" rel="noopener noreferrer" className="ml-2 inline-flex items-center hover:text-gray-800 dark:hover:text-gray-200 transition-colors">
-            <InstagramIcon className="h-4 w-4 mr-1" />
-            Siga-nos no Instagram
-          </a>
-        </p>
+        <a href="https://www.instagram.com/flowcorp.br" target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center mb-2 hover:text-gray-800 dark:hover:text-gray-200 transition-colors">
+          <InstagramIcon className="h-4 w-4" />
+        </a>
+        <p>© 2025 Flow</p>
       </footer>
     </div>
   )
