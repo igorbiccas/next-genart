@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog"
 import { Switch } from "@/components/ui/switch"
 import { WandIcon, PaintbrushIcon, RefreshCwIcon, MoonIcon, SunIcon, InstagramIcon, TrashIcon } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -15,68 +15,58 @@ import { useTheme } from 'next-themes'
 const HF_TOKEN = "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"
 
 async function query(data: { inputs: string }) {
-  try {
-    const response = await fetch(
-      "https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell",
-      {
-        headers: {
-          Authorization: `Bearer ${HF_TOKEN}`,
-          "Content-Type": "application/json",
-        },
-        method: "POST",
-        body: JSON.stringify(data),
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error(`Erro na consulta ao modelo de geração de imagens: ${response.statusText}`);
+  const response = await fetch(
+    "https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell",
+    {
+      headers: {
+        Authorization: `Bearer ${HF_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      method: "POST",
+      body: JSON.stringify(data),
     }
+  );
 
-    return await response.blob();
-  } catch (error) {
-    console.error('Erro ao consultar o modelo:', error);
-    throw new Error('Erro ao consultar o modelo de geração de imagens. Tente novamente mais tarde.');
+  if (!response.ok) {
+    throw new Error(`Erro na consulta ao modelo: ${response.statusText}`);
   }
+
+  return await response.blob();
 }
 
 async function queryPromptEnhancement(userPrompt: string) {
-  try {
-    const response = await fetch(
-      "https://api-inference.huggingface.co/models/Qwen/Qwen2.5-72B-Instruct",
-      {
-        headers: {
-          Authorization: `Bearer ${HF_TOKEN}`,
-          "Content-Type": "application/json",
-        },
-        method: "POST",
-        body: JSON.stringify({
-          inputs: `<|im_start|>system
+  const response = await fetch(
+    "https://api-inference.huggingface.co/models/Qwen/Qwen2.5-72B-Instruct",
+    {
+      headers: {
+        Authorization: `Bearer ${HF_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      method: "POST",
+      body: JSON.stringify({
+        inputs: `<|im_start|>system
 You are a creative image prompt generator artist. Your task is to transform the provided text into a description in English. Only provide the image description, without any additional text or explanations.
 <|im_end|>
 <|im_start|>user
 Create a concise creative image description in english inspired on this text: "${userPrompt}". 
 <|im_end|>`,
-          parameters: {
-            max_new_tokens: 150,
-            temperature: 0.9,
-            top_p: 0.95,
-            return_full_text: false
-          }
-        }),
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error('Error querying the prompt enhancement model');
+        parameters: {
+          max_new_tokens: 150,
+          temperature: 0.9,
+          top_p: 0.95,
+          return_full_text: false
+        }
+      }),
     }
+  );
 
-    const result = await response.json();
-    const enhancedPrompt = Array.isArray(result) ? result[0]?.generated_text : result.generated_text || '';
-    return enhancedPrompt || userPrompt;
-  } catch (error) {
-    console.error('Erro ao aprimorar o prompt:', error);
+  if (!response.ok) {
+    console.error('Erro ao aprimorar o prompt:', response.statusText);
     return userPrompt; // Retorna o prompt original em caso de erro
   }
+
+  const result = await response.json();
+  return Array.isArray(result) ? result[0]?.generated_text : result.generated_text || userPrompt;
 }
 
 interface HistoryItem {
@@ -133,36 +123,34 @@ export default function GenArt() {
 
   const generateImage = async () => {
     if (!prompt.trim()) {
-      alert('Por favor, insira um prompt.')
-      return
+      return alert('Por favor, insira um prompt.');
     }
 
-    setIsLoading(true)
-    setCurrentImage(null) // Limpa a imagem atual antes de gerar uma nova
+    setIsLoading(true);
+    setCurrentImage(null);
+
     try {
-      let finalPrompt = prompt
-      if (enhancePrompt) {
-        finalPrompt = await queryPromptEnhancement(prompt)
-      }
-      const response = await query({ inputs: finalPrompt })
-      const base64Image = await blobToBase64(response)
+      const finalPrompt = enhancePrompt ? await queryPromptEnhancement(prompt) : prompt;
+      const response = await query({ inputs: finalPrompt });
+      const base64Image = await blobToBase64(response);
+
       const newItem = {
         id: crypto.randomUUID(),
         url: base64Image,
         prompt: finalPrompt,
-        timestamp: Date.now()
-      }
-      updateHistory(newItem)
-      setCurrentImage(newItem)
+        timestamp: Date.now(),
+      };
+
+      updateHistory(newItem);
+      setCurrentImage(newItem);
     } catch (error) {
       console.error('Erro:', error);
-      const errorMessage = error instanceof Error ? error.message : 'Erro ao gerar a imagem. Por favor, tente novamente.';
-      alert(errorMessage);
+      alert('Erro ao gerar a imagem. Por favor, tente novamente.');
     } finally {
-      setIsLoading(false)
-      setPrompt('')
+      setIsLoading(false);
+      setPrompt('');
     }
-  }
+  };
 
   const clearHistory = () => {
     if (confirm('Tem certeza de que deseja limpar o histórico?')) {
