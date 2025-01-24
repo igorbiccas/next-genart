@@ -159,8 +159,9 @@ export default function GenArt() {
       updateHistory(newItem)
       setCurrentImage(newItem)
     } catch (error) {
-      console.error('Erro:', error)
-      alert(error.message || 'Erro ao gerar a imagem. Por favor, tente novamente.')
+      console.error('Erro:', error);
+      const errorMessage = error instanceof Error ? error.message : 'Erro ao gerar a imagem. Por favor, tente novamente.';
+      alert(errorMessage);
     } finally {
       setIsLoading(false)
       setPrompt('')
