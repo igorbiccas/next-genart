@@ -6,8 +6,8 @@ import { ThemeProvider } from "@/components/theme-provider"
 const inter = Inter({ subsets: ['latin'] })
 
 export const metadata: Metadata = {
-  title: 'GenArt - Gerador de Imagens',
-  description: 'Uma ferramenta moderna e minimalista para geração de imagens usando IA',
+  title: 'genIArt',
+  description: 'Geração de imagens com IA',
 }
 
 export default function RootLayout({

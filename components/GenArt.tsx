@@ -189,7 +189,7 @@ export default function GenArt() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
           >
-            GenArt
+            genIArt
           </motion.h1>
           <TooltipProvider>
             <Tooltip>
