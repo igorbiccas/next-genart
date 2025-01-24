@@ -50,10 +50,10 @@ async function queryPromptEnhancement(userPrompt: string) {
       method: "POST",
       body: JSON.stringify({
         inputs: `<|im_start|>system
-You are a creative image prompt generator artist. Your task is to transform the provided text into a creative description in English. Only provide the image description, without any additional text or explanations.
+You are a creative image prompt generator artist. Your task is to transform the provided text into a description in English. Only provide the image description, without any additional text or explanations.
 <|im_end|>
 <|im_start|>user
-Create a concise creative image generation prompt inspired on this text: "${userPrompt}". 
+Create a concise creative image description in english inspired on this text: "${userPrompt}". 
 <|im_end|>`,
         parameters: {
           max_new_tokens: 150,
