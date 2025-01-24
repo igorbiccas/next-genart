@@ -40,48 +40,43 @@ async function query(data: { inputs: string }) {
 }
 
 async function queryPromptEnhancement(userPrompt: string) {
-  const response = await fetch(
-    "https://api-inference.huggingface.co/models/Qwen/Qwen2.5-72B-Instruct",
-    {
-      headers: {
-        Authorization: `Bearer ${HF_TOKEN}`,
-        "Content-Type": "application/json",
-      },
-      method: "POST",
-      body: JSON.stringify({
-        inputs: `<|im_start|>system
+  try {
+    const response = await fetch(
+      "https://api-inference.huggingface.co/models/Qwen/Qwen2.5-72B-Instruct",
+      {
+        headers: {
+          Authorization: `Bearer ${HF_TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        method: "POST",
+        body: JSON.stringify({
+          inputs: `<|im_start|>system
 You are a creative image prompt generator artist. Your task is to transform the provided text into a description in English. Only provide the image description, without any additional text or explanations.
 <|im_end|>
 <|im_start|>user
 Create a concise creative image description in english inspired on this text: "${userPrompt}". 
 <|im_end|>`,
-        parameters: {
-          max_new_tokens: 150,
-          temperature: 0.9,
-          top_p: 0.95,
-          return_full_text: false
-        }
-      }),
+          parameters: {
+            max_new_tokens: 150,
+            temperature: 0.9,
+            top_p: 0.95,
+            return_full_text: false
+          }
+        }),
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error('Error querying the prompt enhancement model');
     }
-  );
 
-  if (!response.ok) {
-    throw new Error('Error querying the prompt enhancement model');
+    const result = await response.json();
+    let enhancedPrompt = Array.isArray(result) ? result[0]?.generated_text : result.generated_text || '';
+    return enhancedPrompt || userPrompt;
+  } catch (error) {
+    console.error('Erro ao aprimorar o prompt:', error);
+    return userPrompt; // Retorna o prompt original em caso de erro
   }
-
-  const result = await response.json();
-
-  // Extract only the text from the response, removing any additional formatting
-  let enhancedPrompt = Array.isArray(result) ? result[0]?.generated_text : result.generated_text || '';
-  
-  // Remove any additional text that is not the description
-  enhancedPrompt = enhancedPrompt
-    .replace(/<\|im_start\|>[\s\S]*?<\|im_end\|>/g, '') // Remove model markers
-    .replace(/^(Here's|Here is|I've created|I have created|Enhanced prompt:|Prompt:|Generated prompt:)/i, '')
-    .trim();
-
-  // If the prompt is empty after cleaning, return the original prompt
-  return enhancedPrompt || userPrompt;
 }
 
 interface HistoryItem {
@@ -143,6 +138,7 @@ export default function GenArt() {
     }
 
     setIsLoading(true)
+    setCurrentImage(null) // Limpa a imagem atual antes de gerar uma nova
     try {
       let finalPrompt = prompt
       if (enhancePrompt) {
