@@ -71,7 +71,7 @@ Create a concise creative image description in english inspired on this text: "$
     }
 
     const result = await response.json();
-    let enhancedPrompt = Array.isArray(result) ? result[0]?.generated_text : result.generated_text || '';
+    const enhancedPrompt = Array.isArray(result) ? result[0]?.generated_text : result.generated_text || '';
     return enhancedPrompt || userPrompt;
   } catch (error) {
     console.error('Erro ao aprimorar o prompt:', error);
