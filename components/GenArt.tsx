@@ -15,21 +15,28 @@ import { useTheme } from 'next-themes'
 const HF_TOKEN = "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"
 
 async function query(data: { inputs: string }) {
-  const response = await fetch(
-    "https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell",
-    {
-      headers: {
-        Authorization: `Bearer ${HF_TOKEN}`,
-        "Content-Type": "application/json",
-      },
-      method: "POST",
-      body: JSON.stringify(data),
+  try {
+    const response = await fetch(
+      "https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell",
+      {
+        headers: {
+          Authorization: `Bearer ${HF_TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        method: "POST",
+        body: JSON.stringify(data),
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(`Erro na consulta ao modelo de geração de imagens: ${response.statusText}`);
     }
-  )
-  if (!response.ok) {
-    throw new Error('Erro na consulta ao modelo de geração de imagens')
+
+    return await response.blob();
+  } catch (error) {
+    console.error('Erro ao consultar o modelo:', error);
+    throw new Error('Erro ao consultar o modelo de geração de imagens. Tente novamente mais tarde.');
   }
-  return await response.blob()
 }
 
 async function queryPromptEnhancement(userPrompt: string) {
@@ -43,41 +50,38 @@ async function queryPromptEnhancement(userPrompt: string) {
       method: "POST",
       body: JSON.stringify({
         inputs: `<|im_start|>system
-You are a specialized image prompt generator. You only output enhanced image prompts without any additional text or explanations.
+You are a creative image prompt generator artist. Your task is to transform the provided text into a creative description in English. Only provide the image description, without any additional text or explanations.
 <|im_end|>
 <|im_start|>user
-Transform this basic prompt into a detailed image generation prompt: "${userPrompt}". Focus on visual details, style, lighting, and composition. Keep it under 50 words.
-<|im_end|>
-<|im_start|>assistant`,
+Create a concise creative image generation prompt inspired on this text: "${userPrompt}". 
+<|im_end|>`,
         parameters: {
           max_new_tokens: 150,
-          temperature: 0.7,
-          top_p: 0.9,
+          temperature: 0.9,
+          top_p: 0.95,
           return_full_text: false
         }
       }),
     }
-  )
-  
+  );
+
   if (!response.ok) {
-    throw new Error('Error querying the prompt enhancement model')
+    throw new Error('Error querying the prompt enhancement model');
   }
+
+  const result = await response.json();
+
+  // Extract only the text from the response, removing any additional formatting
+  let enhancedPrompt = Array.isArray(result) ? result[0]?.generated_text : result.generated_text || '';
   
-  const result = await response.json()
-  
-  // Extrai apenas o texto da resposta, removendo qualquer formatação adicional
-  let enhancedPrompt = Array.isArray(result) ? result[0]?.generated_text : result.generated_text || ''
-  
-  // Remove marcadores do modelo (usando uma abordagem mais compatível)
+  // Remove any additional text that is not the description
   enhancedPrompt = enhancedPrompt
-    .replace(/<\|im_start\|>[\s\S]*?<\|im_end\|>/g, '') // Remove marcadores do modelo
+    .replace(/<\|im_start\|>[\s\S]*?<\|im_end\|>/g, '') // Remove model markers
     .replace(/^(Here's|Here is|I've created|I have created|Enhanced prompt:|Prompt:|Generated prompt:)/i, '')
-    .replace(/^[^a-zA-Z0-9]*/g, '') // Remove caracteres não alfanuméricos no início
-    .replace(/\n[\s\S]*$/, '') // Remove tudo após a primeira quebra de linha
-    .trim()
-  
-  // Se o prompt estiver vazio após a limpeza, retorna o prompt original
-  return enhancedPrompt || userPrompt
+    .trim();
+
+  // If the prompt is empty after cleaning, return the original prompt
+  return enhancedPrompt || userPrompt;
 }
 
 interface HistoryItem {
@@ -156,7 +160,7 @@ export default function GenArt() {
       setCurrentImage(newItem)
     } catch (error) {
       console.error('Erro:', error)
-      alert('Erro ao gerar a imagem. Por favor, tente novamente.')
+      alert(error.message || 'Erro ao gerar a imagem. Por favor, tente novamente.')
     } finally {
       setIsLoading(false)
       setPrompt('')
