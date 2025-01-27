@@ -11,63 +11,88 @@ import { WandIcon, PaintbrushIcon, RefreshCwIcon, MoonIcon, SunIcon, InstagramIc
 import { motion, AnimatePresence } from 'framer-motion'
 import Masonry from 'react-masonry-css'
 import { useTheme } from 'next-themes'
+import { HfInference } from "@huggingface/inference"
 
-const HF_TOKEN = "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"
+const HF_TOKEN = process.env.NEXT_PUBLIC_HF_TOKEN || "";
+const hf = new HfInference(HF_TOKEN);
 
-async function query(data: { inputs: string }) {
-  const response = await fetch(
-    "https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell",
-    {
-      headers: {
-        Authorization: `Bearer ${HF_TOKEN}`,
-        "Content-Type": "application/json",
-      },
-      method: "POST",
-      body: JSON.stringify(data),
+// Cache para prompts aprimorados
+const promptCache = new Map<string, string>();
+
+async function query(data: { inputs: string }): Promise<Blob> {
+  try {
+    const response = await fetch(
+      "https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell",
+      {
+        headers: {
+          Authorization: `Bearer ${HF_TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        method: "POST",
+        body: JSON.stringify(data),
+      }
+    );
+
+    if (!response.ok) {
+      const errorDetails = await response.text();
+      throw new Error(`Erro na consulta ao modelo: ${response.statusText} - ${errorDetails}`);
     }
-  );
 
-  if (!response.ok) {
-    const errorDetails = await response.text(); // Captura detalhes do erro
-    throw new Error(`Erro na consulta ao modelo: ${response.statusText} - ${errorDetails}`);
+    return await response.blob();
+  } catch (error) {
+    console.error('Erro na geração da imagem:', error);
+    throw error;
   }
-
-  return await response.blob();
 }
 
-async function queryPromptEnhancement(userPrompt: string) {
-  const response = await fetch(
-    "https://api-inference.huggingface.co/models/Qwen/Qwen2.5-72B-Instruct",
-    {
-      headers: {
-        Authorization: `Bearer ${HF_TOKEN}`,
-        "Content-Type": "application/json",
-      },
-      method: "POST",
-      body: JSON.stringify({
-        inputs: `<|im_start|>system
-You are an awesome image prompt artist. Your task is to transform the provided text into a visual description in English. Only provide the image description, without any additional text or explanations.
-<|im_end|>
-<|im_start|>user
-Try to guess what the user wants and create a concise creative image description in english inspired on this text: "${userPrompt}". 
-<|im_end|>`,
-        parameters: {
-          max_new_tokens: 150,
-          temperature: 0.9,
-          top_p: 0.95,
-          return_full_text: false
-        }
-      }),
-    }
-  );
-
-  if (!response.ok) {
-    console.error('Erro ao aprimorar o prompt:', response.statusText);
-    return userPrompt; // Retorna o prompt original em caso de erro
+async function queryPromptEnhancement(userPrompt: string): Promise<string> {
+  // Verifica o cache primeiro
+  const cachedPrompt = promptCache.get(userPrompt);
+  if (cachedPrompt) {
+    return cachedPrompt;
   }
 
-  const result = await response.json();
-  return Array.isArray(result) ? result[0]?.generated_text : result.generated_text || userPrompt;
+  try {
+    let enhancedPrompt = "";
+    const stream = await hf.chatCompletionStream({
+      model: "Qwen/Qwen2-VL-7B-Instruct",
+      messages: [
+        {
+          role: "system",
+          content: "You are an awesome image prompt artist. Your task is to transform the provided text into a visual description in English. Only provide the image description, without any additional text or explanations."
+        },
+        {
+          role: "user",
+          content: `Create a concise creative image description in english inspired by this text: "${userPrompt}"`
+        }
+      ],
+      provider: "hf-inference",
+      max_tokens: 150,
+      temperature: 0.9,
+      top_p: 0.95
+    });
+
+    for await (const chunk of stream) {
+      if (chunk.choices && chunk.choices.length > 0) {
+        const newContent = chunk.choices[0].delta.content;
+        if (newContent) enhancedPrompt += newContent;
+      }
+    }
+
+    // Limpa e formata o prompt
+    enhancedPrompt = enhancedPrompt.trim();
+    
+    // Salva no cache
+    if (enhancedPrompt) {
+      promptCache.set(userPrompt, enhancedPrompt);
+      return enhancedPrompt;
+    }
+
+    return userPrompt;
+  } catch (error) {
+    console.error('Erro ao aprimorar o prompt:', error);
+    return userPrompt;
+  }
 }
 
 interface HistoryItem {
@@ -131,7 +156,11 @@ export default function GenArt() {
     setCurrentImage(null);
 
     try {
+      // Aprimora o prompt com cache e nova API
       const finalPrompt = enhancePrompt ? await queryPromptEnhancement(prompt) : prompt;
+      console.log('Prompt aprimorado:', finalPrompt);
+      
+      // Gera a imagem
       const response = await query({ inputs: finalPrompt });
       const base64Image = await blobToBase64(response);
 
@@ -146,12 +175,19 @@ export default function GenArt() {
       setCurrentImage(newItem);
     } catch (error) {
       console.error('Erro:', error);
-      alert('Erro ao gerar a imagem. Por favor, tente novamente.');
+      alert('Erro ao gerar a imagem. Por favor, tente novamente em alguns instantes.');
     } finally {
       setIsLoading(false);
       setPrompt('');
     }
   };
+
+  // Limpa o cache quando o componente é desmontado
+  useEffect(() => {
+    return () => {
+      promptCache.clear();
+    };
+  }, []);
 
   const clearHistory = () => {
     if (confirm('Tem certeza de que deseja limpar o histórico?')) {
