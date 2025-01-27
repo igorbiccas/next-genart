@@ -59,11 +59,11 @@ async function queryPromptEnhancement(userPrompt: string): Promise<string> {
       messages: [
         {
           role: "system",
-          content: "You are an awesome image prompt artist. Your task is to transform the provided text into a visual description in English. Only provide the image description, without any additional text or explanations."
+          content: "You are an image prompt artist. Your task is to make a visual description in English based on the given text. Only provide the image description, without any additional text or explanations."
         },
         {
           role: "user",
-          content: `Create a concise creative image description in english inspired by this text: "${userPrompt}"`
+          content: `Create an image description in english inspired by this text: "${userPrompt}"`
         }
       ],
       provider: "hf-inference",
