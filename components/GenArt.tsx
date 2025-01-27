@@ -66,10 +66,12 @@ async function query(data: { inputs: string }): Promise<Blob> {
 
       return await response.blob();
     } catch (error) {
-      if (error.name === 'AbortError') {
-        throw new Error('A requisição excedeu o tempo limite');
+      if (error instanceof Error) {
+        if (error.name === 'AbortError') {
+          throw new Error('A requisição excedeu o tempo limite');
+        }
+        if (attempt === maxRetries) throw error;
       }
-      if (attempt === maxRetries) throw error;
       const delay = baseDelay * Math.pow(2, attempt - 1);
       await new Promise(resolve => setTimeout(resolve, delay));
     }
@@ -238,9 +240,9 @@ export default function GenArt() {
       console.error('Erro na geração:', error);
       let errorMessage = 'Ocorreu um erro na geração. ';
       
-      if (error.message.includes('tempo limite')) {
+      if (error instanceof Error && error.message.includes('tempo limite')) {
         errorMessage += 'A requisição demorou muito. ';
-      } else if (error.message.includes('máximo de tentativas')) {
+      } else if (error instanceof Error && error.message.includes('máximo de tentativas')) {
         errorMessage += 'O servidor está sobrecarregado. ';
       }
       
