@@ -7,7 +7,7 @@ import { Card, CardContent } from "@/components/card"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/tooltip"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/dialog"
 import { Switch } from "@/components/switch"
-import { WandIcon, PaintbrushIcon, RefreshCwIcon, MoonIcon, SunIcon, InstagramIcon, TrashIcon } from 'lucide-react'
+import { WandIcon, PaintbrushIcon, RefreshCwIcon, MoonIcon, SunIcon, TrashIcon } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import Masonry from 'react-masonry-css'
 import { useTheme } from 'next-themes'
@@ -46,7 +46,6 @@ async function query(data: { inputs: string }): Promise<Blob> {
 }
 
 async function queryPromptEnhancement(userPrompt: string): Promise<string> {
-  // Verifica o cache primeiro
   const cachedPrompt = promptCache.get(userPrompt);
   if (cachedPrompt) {
     return cachedPrompt;
@@ -79,10 +78,8 @@ async function queryPromptEnhancement(userPrompt: string): Promise<string> {
       }
     }
 
-    // Limpa e formata o prompt
     enhancedPrompt = enhancedPrompt.trim();
     
-    // Salva no cache
     if (enhancedPrompt) {
       promptCache.set(userPrompt, enhancedPrompt);
       return enhancedPrompt;
@@ -156,11 +153,9 @@ export default function Home() {
     setCurrentImage(null);
 
     try {
-      // Aprimora o prompt com cache e nova API
       const finalPrompt = enhancePrompt ? await queryPromptEnhancement(prompt) : prompt;
       console.log('Prompt aprimorado:', finalPrompt);
       
-      // Gera a imagem
       const response = await query({ inputs: finalPrompt });
       const base64Image = await blobToBase64(response);
 
@@ -182,7 +177,6 @@ export default function Home() {
     }
   };
 
-  // Limpa o cache quando o componente é desmontado
   useEffect(() => {
     return () => {
       promptCache.clear();
